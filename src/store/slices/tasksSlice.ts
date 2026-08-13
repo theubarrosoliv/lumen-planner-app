@@ -9,6 +9,11 @@ export interface TasksSlice {
   updateTask: (id: string, patch: Partial<Task>) => void;
   toggleTask: (id: string) => void;
   removeTask: (id: string) => void;
+  /** Removes every task sharing a `seriesId` — the "excluir todas as
+   * ocorrências" option for a "weekdays"/"every_n_days" recurring task,
+   * whose occurrences are pre-created in a batch (see materializeRecurringTask
+   * in src/lib/tasks.ts) rather than one at a time. */
+  removeTaskSeries: (seriesId: string) => void;
 }
 
 /** Same pattern used by every domain slice: mutate the in-memory state, then
@@ -72,5 +77,8 @@ export const createTasksSlice = (
   }),
   removeTask: persist((id: string) =>
     set((s) => mutate(s, (d) => ({ ...d, tasks: d.tasks.filter((t) => t.id !== id) }))),
+  ),
+  removeTaskSeries: persist((seriesId: string) =>
+    set((s) => mutate(s, (d) => ({ ...d, tasks: d.tasks.filter((t) => t.seriesId !== seriesId) }))),
   ),
 });

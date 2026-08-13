@@ -16,10 +16,19 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { TaskDialog } from "@/components/TaskDialog";
-import { VoiceTaskCapture } from "@/components/VoiceTaskCapture";
 import { useConfirmDelete } from "@/hooks/use-confirm-delete";
 import { useAppStore, useUserData, todayKey } from "@/store/useAppStore";
+import { Task } from "@/store/types";
 import { PRIORITY_STYLE } from "@/lib/priority";
 import { describeRecurrence } from "@/lib/date";
 import { materializeRecurringTask, splitWeekdayTask } from "@/lib/tasks";
@@ -60,16 +69,70 @@ const KIND_ICON: Record<Exclude<AgendaItemKind, "task" | "project-task">, React.
 const isToggleableKind = (k: AgendaItemKind) =>
   k === "task" || k === "project-task" || k === "milestone";
 
+/**
+ * Separate from useConfirmDelete: a "weekdays"/"every_n_days" recurring task
+ * has siblings pre-created in a batch (see materializeRecurringTask in
+ * src/lib/tasks.ts) sharing one `seriesId`, so deleting "this one" leaves the
+ * rest standing — the user needs an explicit choice between the two, not a
+ * plain yes/no. Only used here; every other delete in the app keeps the
+ * simple confirm.
+ */
+function useTaskDeleteDialog(removeTask: (id: string) => void, removeTaskSeries: (seriesId: string) => void) {
+  const [pending, setPending] = useState<{ task: Task; seriesCount: number } | null>(null);
+
+  const requestDeleteTask = (task: Task, seriesCount: number) => setPending({ task, seriesCount });
+
+  const dialog = (
+    <AlertDialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Excluir tarefa recorrente?</AlertDialogTitle>
+          <AlertDialogDescription>
+            "{pending?.task.title}" se repete. Excluir só esta data, ou todas as {pending?.seriesCount}{" "}
+            ocorrências desta série?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <Button
+            variant="outline"
+            className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => {
+              if (pending?.task.seriesId) removeTaskSeries(pending.task.seriesId);
+              setPending(null);
+            }}
+          >
+            Excluir todas ({pending?.seriesCount})
+          </Button>
+          <Button
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => {
+              if (pending) removeTask(pending.task.id);
+              setPending(null);
+            }}
+          >
+            Excluir só esta
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  return { requestDeleteTask, dialog };
+}
+
 export default function Agenda() {
   const data = useUserData();
   const navigate = useNavigate();
   const addTask = useAppStore((s) => s.addTask);
   const toggleTask = useAppStore((s) => s.toggleTask);
   const removeTask = useAppStore((s) => s.removeTask);
+  const removeTaskSeries = useAppStore((s) => s.removeTaskSeries);
   const updateTask = useAppStore((s) => s.updateTask);
   const toggleProjectTask = useAppStore((s) => s.toggleProjectTask);
   const toggleMilestone = useAppStore((s) => s.toggleMilestone);
   const { requestDelete, dialog } = useConfirmDelete();
+  const { requestDeleteTask, dialog: taskDeleteDialog } = useTaskDeleteDialog(removeTask, removeTaskSeries);
 
   const [filter, setFilter] = useState<"hoje" | "semana" | "todas">("hoje");
   const [sort, setSort] = useState<"padrao" | "horario" | "prioridade">("padrao");
@@ -86,6 +149,18 @@ export default function Agenda() {
     else if (it.kind === "milestone" && it.parentId) toggleMilestone(it.parentId, it.sourceId);
   };
 
+  const handleDeleteTask = (task: Task) => {
+    const seriesCount = task.seriesId ? data.tasks.filter((t) => t.seriesId === task.seriesId).length : 1;
+    if (task.seriesId && seriesCount > 1) {
+      requestDeleteTask(task, seriesCount);
+    } else {
+      requestDelete(() => removeTask(task.id), {
+        title: "Excluir tarefa?",
+        description: `"${task.title}" será removida permanentemente.`,
+      });
+    }
+  };
+
   return (
     <div className="mx-auto max-w-4xl">
       <SectionHeader
@@ -93,18 +168,15 @@ export default function Agenda() {
         title="Tudo que importa hoje."
         description="Capture compromissos, organize por blocos e acompanhe seu progresso."
         action={
-          <div className="flex items-center gap-2">
-            <VoiceTaskCapture />
-            <TaskDialog
-              title="Nova tarefa"
-              onSave={(t) => materializeRecurringTask(t).forEach(addTask)}
-              trigger={
-                <Button className="bg-gradient-primary shadow-elegant">
-                  <Plus className="mr-1 h-4 w-4" /> Nova tarefa
-                </Button>
-              }
-            />
-          </div>
+          <TaskDialog
+            title="Nova tarefa"
+            onSave={(t) => materializeRecurringTask(t).forEach(addTask)}
+            trigger={
+              <Button className="bg-gradient-primary shadow-elegant">
+                <Plus className="mr-1 h-4 w-4" /> Nova tarefa
+              </Button>
+            }
+          />
         }
       />
 
@@ -244,12 +316,7 @@ export default function Agenda() {
                         }
                       />
                       <button
-                        onClick={() =>
-                          requestDelete(() => removeTask(task.id), {
-                            title: "Excluir tarefa?",
-                            description: `"${task.title}" será removida permanentemente.`,
-                          })
-                        }
+                        onClick={() => handleDeleteTask(task)}
                         className="opacity-100 transition-opacity hover:text-destructive md:opacity-0 md:group-hover:opacity-100"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -273,6 +340,7 @@ export default function Agenda() {
         )}
       </div>
       {dialog}
+      {taskDeleteDialog}
     </div>
   );
 }
