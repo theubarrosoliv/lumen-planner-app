@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { TaskDialog } from "@/components/TaskDialog";
 import { EventDialog } from "@/pages/Calendar";
-import { useAppStore, useUserData, todayKey } from "@/store/useAppStore";
+import { getData, useAppStore, useUserData, todayKey } from "@/store/useAppStore";
 import { CalEvent, Task } from "@/store/types";
 import { useCustomOptions } from "@/hooks/use-custom-options";
 import { blobToWavBase64, useAudioRecorder } from "@/hooks/use-audio-recorder";
@@ -24,8 +24,9 @@ import {
   applyTaskChanges,
   buildVoiceContext,
   collapseSameSeries,
-  eventDraftFromVoice,
-  taskDraftFromVoice,
+  describeVoiceItem,
+  newEventFromVoice,
+  newTaskFromVoice,
 } from "@/lib/voiceCommand";
 import { cn } from "@/lib/utils";
 
@@ -133,14 +134,38 @@ export function VoiceCommand() {
       setStep({ kind: "message", title: "Não entendi o comando", text: [heard, cmd.reply].filter(Boolean).join("\n\n") });
       return;
     }
+    // Creating is saved straight away (asked for: no confirm step) — a
+    // mis-heard item is one tap on "Desfazer" in the toast, instead of a form
+    // to review every time. Changing/completing/deleting still confirm.
     if (cmd.action === "create_task") {
-      setFormKey((k) => k + 1);
-      setStep({ kind: "task-form", title: "Nova tarefa por voz", initial: taskDraftFromVoice(cmd.fields, today) });
+      const draft = newTaskFromVoice(cmd.fields, today);
+      const before = new Set(getData(useAppStore.getState()).tasks.map((t) => t.id));
+      materializeRecurringTask(draft).forEach(addTask);
+      const createdTasks = getData(useAppStore.getState())
+        .tasks.filter((t) => !before.has(t.id))
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const created = createdTasks.map((t) => t.id);
+      // The first real occurrence — a "toda segunda" task snaps forward to
+      // the next Monday, which isn't necessarily the date that was said.
+      toast.success(`Tarefa criada: ${draft.title}`, {
+        description: describeVoiceItem(createdTasks[0] ?? draft),
+        duration: 8000,
+        action: { label: "Desfazer", onClick: () => removeTasks(created) },
+      });
       return;
     }
     if (cmd.action === "create_event") {
-      setFormKey((k) => k + 1);
-      setStep({ kind: "event-form", title: "Novo evento por voz", initial: eventDraftFromVoice(cmd.fields, today) });
+      const draft = newEventFromVoice(cmd.fields, today);
+      const before = new Set(getData(useAppStore.getState()).events.map((e) => e.id));
+      addEvent(draft);
+      const created = getData(useAppStore.getState())
+        .events.filter((e) => !before.has(e.id))
+        .map((e) => e.id);
+      toast.success(`Evento criado: ${draft.title}`, {
+        description: describeVoiceItem(draft),
+        duration: 8000,
+        action: { label: "Desfazer", onClick: () => created.forEach(removeEvent) },
+      });
       return;
     }
 
