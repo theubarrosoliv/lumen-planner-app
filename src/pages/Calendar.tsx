@@ -64,8 +64,11 @@ export function EventDialog({
   initial,
   defaultDate,
   onSave,
+  open: openProp,
+  onOpenChange,
 }: {
-  trigger: React.ReactNode;
+  /** Omit when opening from code (see VoiceCommand), with `open`/`onOpenChange`. */
+  trigger?: React.ReactNode;
   title: string;
   initial?: Partial<CalEvent>;
   defaultDate?: string;
@@ -80,8 +83,13 @@ export function EventDialog({
     notifyLeadValue?: number;
     notifyLeadUnit?: NotifyLeadUnit;
   }) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = openProp !== undefined;
+  const open = isControlled ? openProp : internalOpen;
+  const setOpen = isControlled ? (onOpenChange ?? (() => {})) : setInternalOpen;
   const [title, setTitle] = useState(initial?.title ?? "");
   const [color, setColor] = useState(initial?.color ?? "bg-primary");
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? todayKey());
@@ -129,7 +137,7 @@ export function EventDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className="border-border bg-card">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">{dialogTitle}</DialogTitle>

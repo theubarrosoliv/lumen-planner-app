@@ -4,6 +4,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { BottomNav } from "@/components/BottomNav";
 import { LumenMark } from "@/components/LumenMark";
+import { VoiceCommand } from "@/components/VoiceCommand";
 import { LogOut, WifiOff, Settings } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import {
@@ -71,6 +72,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                   Offline
                 </div>
               )}
+
+              <VoiceCommand />
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
