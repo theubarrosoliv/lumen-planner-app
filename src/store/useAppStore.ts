@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { UserData, defaultNotificationPrefs } from "./types";
 import { supabase } from "@/integrations/supabase/client";
-import { CoreState, cache, scheduleCloudSave, writeCache } from "./core";
+import { CoreState, cache, hasUnsyncedChanges, scheduleCloudSave, writeCache } from "./core";
 import { AuthSlice, createAuthSlice } from "./slices/authSlice";
 import { TasksSlice, createTasksSlice } from "./slices/tasksSlice";
 import { HabitsSlice, createHabitsSlice } from "./slices/habitsSlice";
@@ -85,6 +85,26 @@ supabase.auth.onAuthStateChange((event, session) => {
     useAppStore.setState({ currentUserId: null, hydrated: true });
   }
 });
+
+// -------- Re-pull from the cloud when the app comes back to the foreground --------
+// Things can change server-side while the app sits in the background — the
+// Siri shortcut (supabase/functions/siri-command) writes straight to
+// user_data. An iPhone home-screen app is usually RESUMED, not reloaded, so
+// without this its stale in-memory copy would be what the next local edit
+// saves, silently overwriting what Siri added. Skipped when there's a local
+// change the cloud hasn't confirmed yet, so nothing local is dropped.
+if (typeof document !== "undefined") {
+  let hiddenAt = 0;
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      hiddenAt = Date.now();
+      return;
+    }
+    const userId = useAppStore.getState().currentUserId;
+    if (!userId || !hiddenAt || Date.now() - hiddenAt < 5000 || hasUnsyncedChanges()) return;
+    useAppStore.getState()._hydrateFromCloud(userId);
+  });
+}
 
 // Stable empty reference — never return a fresh object from selectors,
 // or useSyncExternalStore will loop forever.

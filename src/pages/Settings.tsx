@@ -2,6 +2,7 @@ import { useTheme } from "next-themes";
 import { Link } from "react-router-dom";
 import { Sun, Moon, MonitorSmartphone, BellRing, ChevronRight } from "lucide-react";
 import { SectionHeader } from "@/components/SectionHeader";
+import { SiriSettings } from "@/components/SiriSettings";
 
 const THEMES = [
   { value: "light", label: "Claro", icon: Sun },
@@ -17,7 +18,7 @@ export default function Settings() {
       <SectionHeader
         eyebrow="Configurações"
         title="Do seu jeito."
-        description="Aparência do app e preferências de notificação."
+        description="Aparência do app, notificações e Siri."
       />
 
       <div className="space-y-5">
@@ -57,6 +58,8 @@ export default function Settings() {
           </div>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         </Link>
+
+        <SiriSettings />
       </div>
     </div>
   );
