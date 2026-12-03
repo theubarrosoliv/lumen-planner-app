@@ -55,13 +55,23 @@ const notifySaveStatus = (failed: boolean) => {
   saveFailedListeners.forEach((l) => l(failed));
 };
 
+// True from the moment a change is scheduled until the cloud confirms it.
+// While set, the app must NOT re-pull from the cloud (that would drop the
+// local change) — see the foreground refresh in useAppStore.ts.
+let unsynced = false;
+export const hasUnsyncedChanges = () => unsynced;
+
 export const scheduleCloudSave = (userId: string, data: UserData) => {
+  unsynced = true;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
-      await supabase
+      const { error } = await supabase
         .from("user_data")
         .upsert({ user_id: userId, data: data as unknown as never }, { onConflict: "user_id" });
+      // supabase-js reports failures in `error`, it doesn't throw.
+      if (error) throw error;
+      unsynced = false;
       notifySaveStatus(false);
     } catch (e) {
       console.warn("cloud save failed", e);
