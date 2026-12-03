@@ -31,7 +31,7 @@ import { useAppStore, useUserData, todayKey } from "@/store/useAppStore";
 import { Task } from "@/store/types";
 import { PRIORITY_STYLE } from "@/lib/priority";
 import { describeRecurrence } from "@/lib/date";
-import { materializeRecurringTask, splitWeekdayTask } from "@/lib/tasks";
+import { materializeRecurringTask, recurringSiblings, splitWeekdayTask } from "@/lib/tasks";
 import {
   AgendaItem,
   AgendaItemKind,
@@ -70,17 +70,25 @@ const isToggleableKind = (k: AgendaItemKind) =>
   k === "task" || k === "project-task" || k === "milestone";
 
 /**
- * Separate from useConfirmDelete: a "weekdays"/"every_n_days" recurring task
- * has siblings pre-created in a batch (see materializeRecurringTask in
- * src/lib/tasks.ts) sharing one `seriesId`, so deleting "this one" leaves the
- * rest standing — the user needs an explicit choice between the two, not a
- * plain yes/no. Only used here; every other delete in the app keeps the
- * simple confirm.
+ * Separate from useConfirmDelete: a recurring task usually has other
+ * occurrences standing (pre-created in a batch, or left over from earlier
+ * check-offs), so the user needs an explicit choice — only this date, this
+ * one and every later one, or the whole repetition — not a plain yes/no.
+ * Which tasks count as "the same repetition" is decided by recurringSiblings
+ * in src/lib/tasks.ts. Only used here; every other delete in the app keeps
+ * the simple confirm.
  */
-function useTaskDeleteDialog(removeTask: (id: string) => void, removeTaskSeries: (seriesId: string) => void) {
-  const [pending, setPending] = useState<{ task: Task; seriesCount: number } | null>(null);
+function useTaskDeleteDialog(removeTasks: (ids: string[]) => void) {
+  const [pending, setPending] = useState<{ task: Task; siblings: Task[] } | null>(null);
 
-  const requestDeleteTask = (task: Task, seriesCount: number) => setPending({ task, seriesCount });
+  const requestDeleteTask = (task: Task, siblings: Task[]) => setPending({ task, siblings });
+
+  const all = pending?.siblings ?? [];
+  const fromHere = pending ? all.filter((t) => t.date >= pending.task.date) : [];
+  const run = (ids: string[]) => {
+    removeTasks(ids);
+    setPending(null);
+  };
 
   const dialog = (
     <AlertDialog open={!!pending} onOpenChange={(open) => !open && setPending(null)}>
@@ -88,31 +96,35 @@ function useTaskDeleteDialog(removeTask: (id: string) => void, removeTaskSeries:
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir tarefa recorrente?</AlertDialogTitle>
           <AlertDialogDescription>
-            "{pending?.task.title}" se repete. Excluir só esta data, ou todas as {pending?.seriesCount}{" "}
-            ocorrências desta série?
+            "{pending?.task.title}" se repete ({all.length} ocorrências no app). O que você quer excluir?
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+        <div className="flex flex-col gap-2">
+          <Button
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => pending && run([pending.task.id])}
+          >
+            Só esta ({pending?.task.date})
+          </Button>
+          {fromHere.length > 1 && fromHere.length < all.length && (
+            <Button
+              variant="outline"
+              className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => run(fromHere.map((t) => t.id))}
+            >
+              Esta e as próximas ({fromHere.length})
+            </Button>
+          )}
           <Button
             variant="outline"
             className="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => {
-              if (pending?.task.seriesId) removeTaskSeries(pending.task.seriesId);
-              setPending(null);
-            }}
+            onClick={() => run(all.map((t) => t.id))}
           >
-            Excluir todas ({pending?.seriesCount})
+            Todas as repetições ({all.length})
           </Button>
-          <Button
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={() => {
-              if (pending) removeTask(pending.task.id);
-              setPending(null);
-            }}
-          >
-            Excluir só esta
-          </Button>
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -127,12 +139,12 @@ export default function Agenda() {
   const addTask = useAppStore((s) => s.addTask);
   const toggleTask = useAppStore((s) => s.toggleTask);
   const removeTask = useAppStore((s) => s.removeTask);
-  const removeTaskSeries = useAppStore((s) => s.removeTaskSeries);
+  const removeTasks = useAppStore((s) => s.removeTasks);
   const updateTask = useAppStore((s) => s.updateTask);
   const toggleProjectTask = useAppStore((s) => s.toggleProjectTask);
   const toggleMilestone = useAppStore((s) => s.toggleMilestone);
   const { requestDelete, dialog } = useConfirmDelete();
-  const { requestDeleteTask, dialog: taskDeleteDialog } = useTaskDeleteDialog(removeTask, removeTaskSeries);
+  const { requestDeleteTask, dialog: taskDeleteDialog } = useTaskDeleteDialog(removeTasks);
 
   const [filter, setFilter] = useState<"hoje" | "semana" | "todas">("hoje");
   const [sort, setSort] = useState<"padrao" | "horario" | "prioridade">("padrao");
@@ -150,9 +162,9 @@ export default function Agenda() {
   };
 
   const handleDeleteTask = (task: Task) => {
-    const seriesCount = task.seriesId ? data.tasks.filter((t) => t.seriesId === task.seriesId).length : 1;
-    if (task.seriesId && seriesCount > 1) {
-      requestDeleteTask(task, seriesCount);
+    const siblings = recurringSiblings(data.tasks, task);
+    if (siblings.length > 1) {
+      requestDeleteTask(task, siblings);
     } else {
       requestDelete(() => removeTask(task.id), {
         title: "Excluir tarefa?",
@@ -306,8 +318,12 @@ export default function Agenda() {
                         initial={task}
                         onSave={(patch) => {
                           const [first, ...rest] = splitWeekdayTask(patch);
-                          updateTask(task.id, first);
-                          rest.forEach(addTask);
+                          // Extra weekdays added on edit join the same group,
+                          // so "excluir todas" still catches them.
+                          const groupId =
+                            rest.length > 0 ? (task.groupId ?? task.seriesId ?? task.id) : task.groupId;
+                          updateTask(task.id, groupId ? { ...first, groupId } : first);
+                          rest.forEach((r) => addTask({ ...r, groupId }));
                         }}
                         trigger={
                           <button className="opacity-100 transition-opacity hover:text-primary-glow md:opacity-0 md:group-hover:opacity-100">

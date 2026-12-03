@@ -55,6 +55,11 @@ export interface Task extends NotifyOverride {
    * tasks created before this existed, and for "daily"/"weekly"/"monthly",
    * which still only ever have one live occurrence at a time. */
   seriesId?: string;
+  /** Shared by every occurrence created from ONE save of a recurring task —
+   * wider than `seriesId`: "toda segunda e quarta" becomes two lineages (one
+   * seriesId per weekday) but a single groupId, so "excluir todas" removes
+   * both days at once (see recurringSiblings in src/lib/tasks.ts). */
+  groupId?: string;
   /** How long the task lasts, in minutes — sizes its block in the Cronograma
    * and yields the "termina às" shown there. Absent = open-ended (the block
    * falls back to a default height and only the start time is displayed).

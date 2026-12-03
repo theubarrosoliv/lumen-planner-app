@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { materializeRecurringTask, pruneCompletedTasks, splitWeekdayTask } from "@/lib/tasks";
+import { materializeRecurringTask, pruneCompletedTasks, recurringSiblings, splitWeekdayTask } from "@/lib/tasks";
 import { buildAgendaItems, inAgendaFilter, sortAgendaItems, AgendaItem } from "@/lib/agenda";
 import { emptyUserData, Task } from "@/store/types";
 
@@ -101,6 +101,41 @@ describe("materializeRecurringTask", () => {
     expect(result[0].date).toBe("2026-07-06");
     expect(result[1].date).toBe("2026-07-21");
     expect(new Set(result.map((r) => r.seriesId)).size).toBe(1);
+  });
+});
+
+describe("recurringSiblings", () => {
+  const withIds = (ts: Omit<Task, "id">[]) => ts.map((t, i) => ({ ...t, id: `x${i}` }) as Task);
+
+  it("groups every weekday of one multi-day save together (one groupId)", () => {
+    const tasks = withIds(
+      materializeRecurringTask(makeTask({ date: "2026-07-06", recurrence: "weekdays", weekdays: [2, 5] })),
+    );
+    expect(recurringSiblings(tasks, tasks[0])).toHaveLength(24);
+  });
+
+  it("falls back to same title + recurrence for tasks without ids (legacy / daily)", () => {
+    const tasks = [
+      makeTask({ id: "a", title: "Academia", recurrence: "daily", date: "2026-07-01" }),
+      makeTask({ id: "b", title: " academia ", recurrence: "daily", date: "2026-07-02" }),
+      makeTask({ id: "c", title: "Academia", recurrence: "weekly" }),
+      makeTask({ id: "d", title: "Academia" }),
+    ];
+    expect(recurringSiblings(tasks, tasks[0]).map((t) => t.id)).toEqual(["a", "b"]);
+  });
+
+  it("returns only the task itself when it doesn't repeat", () => {
+    const tasks = [makeTask({ id: "a", title: "X" }), makeTask({ id: "b", title: "X" })];
+    expect(recurringSiblings(tasks, tasks[0]).map((t) => t.id)).toEqual(["a"]);
+  });
+
+  it("doesn't mix two separate repetitions with different titles", () => {
+    const a = withIds(materializeRecurringTask(makeTask({ title: "A", recurrence: "weekdays", weekdays: [1] })));
+    const b = withIds(materializeRecurringTask(makeTask({ title: "B", recurrence: "weekdays", weekdays: [1] }))).map(
+      (t) => ({ ...t, id: `y${t.id}` }),
+    );
+    const all = [...a, ...b];
+    expect(recurringSiblings(all, a[0])).toHaveLength(12);
   });
 });
 

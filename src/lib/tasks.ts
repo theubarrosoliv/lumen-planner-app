@@ -46,6 +46,7 @@ type Recurring = {
   intervalDays?: number;
   date: string;
   seriesId?: string;
+  groupId?: string;
 };
 
 /**
@@ -68,12 +69,13 @@ type Recurring = {
  */
 export function materializeRecurringTask<T extends Recurring>(t: T): T[] {
   if (t.recurrence === "weekdays" && t.weekdays && t.weekdays.length > 0) {
+    const groupId = uid();
     const out: T[] = [];
     for (const day of t.weekdays.slice().sort((a, b) => a - b)) {
       const seriesId = uid();
       let date = nearestMatchingWeekday(t.date, day);
       for (let i = 0; i < WEEKDAY_HORIZON; i++) {
-        out.push({ ...t, weekdays: [day], date, seriesId });
+        out.push({ ...t, weekdays: [day], date, seriesId, groupId });
         date = nextRecurrenceDate(date, "weekdays", { weekdays: [day] });
       }
     }
@@ -82,6 +84,7 @@ export function materializeRecurringTask<T extends Recurring>(t: T): T[] {
 
   if (t.recurrence === "every_n_days" && t.intervalDays && t.intervalDays >= 1) {
     const seriesId = uid();
+    const groupId = seriesId;
     const count = Math.min(
       EVERY_N_DAYS_MAX_COUNT,
       Math.max(1, Math.ceil(EVERY_N_DAYS_HORIZON_DAYS / t.intervalDays)),
@@ -89,7 +92,7 @@ export function materializeRecurringTask<T extends Recurring>(t: T): T[] {
     const out: T[] = [];
     let date = t.date;
     for (let i = 0; i < count; i++) {
-      out.push({ ...t, date, seriesId });
+      out.push({ ...t, date, seriesId, groupId });
       date = nextRecurrenceDate(date, "every_n_days", { intervalDays: t.intervalDays });
     }
     return out;
@@ -108,5 +111,31 @@ export function materializeRecurringTask<T extends Recurring>(t: T): T[] {
 export function pruneCompletedTasks(tasks: Task[], graceDays = 3, now: number = Date.now()): Task[] {
   return tasks.filter(
     (t) => !t.done || now - new Date(t.completedAt ?? 0).getTime() <= graceDays * DAY_MS,
+  );
+}
+
+const normTitle = (s: string) => s.trim().toLocaleLowerCase("pt-BR");
+
+/**
+ * Every task that belongs to the same repetition as `task` (itself included),
+ * for "excluir todas as ocorrências". Matches, in order of confidence:
+ *  - same `groupId` (all weekdays chosen in one save);
+ *  - same `seriesId` (one weekday lineage / one every_n_days run);
+ *  - fallback: another recurring task with the same recurrence kind and the
+ *    same title. Covers tasks saved before seriesId/groupId existed and
+ *    "daily"/"weekly"/"monthly", which never get either id — without it those
+ *    could only be deleted one at a time.
+ * A non-recurring task with no ids only matches itself.
+ */
+export function recurringSiblings(tasks: Task[], task: Task): Task[] {
+  const isRecurring = !!task.recurrence || !!task.seriesId || !!task.groupId;
+  if (!isRecurring) return tasks.filter((t) => t.id === task.id);
+  const title = normTitle(task.title);
+  return tasks.filter(
+    (t) =>
+      t.id === task.id ||
+      (!!task.groupId && t.groupId === task.groupId) ||
+      (!!task.seriesId && t.seriesId === task.seriesId) ||
+      (!!task.recurrence && t.recurrence === task.recurrence && normTitle(t.title) === title),
   );
 }
