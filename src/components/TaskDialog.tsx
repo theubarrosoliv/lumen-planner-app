@@ -54,12 +54,12 @@ export function TaskDialog({
     notifyLeadUnit?: NotifyLeadUnit;
   }) => void;
   /** Omit for the normal click-a-trigger-to-open usage. Used without a
-   * trigger by VoiceTaskCapture, which opens this programmatically once a
+   * trigger by VoiceCommand, which opens this programmatically once a
    * voice capture has been parsed — there's nothing to click beforehand. */
   trigger?: React.ReactNode;
   title: string;
   /** Controlled open state — only needed by callers that open this dialog
-   * from code (see VoiceTaskCapture). Omit both to keep the normal
+   * from code (see VoiceCommand). Omit both to keep the normal
    * trigger-click-driven internal state. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
