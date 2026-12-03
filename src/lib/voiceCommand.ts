@@ -100,6 +100,29 @@ export function taskDraftFromVoice(f: VoiceFields, today: string): Partial<Task>
   };
 }
 
+/** A complete new task, ready for addTask — voice-created tasks are saved
+ * straight away (no form), with an undo toast instead. Same defaults the
+ * TaskDialog form uses: "—" for no time, empty tags. */
+export function newTaskFromVoice(f: VoiceFields, today: string): Omit<Task, "id" | "done"> {
+  const d = taskDraftFromVoice(f, today);
+  return { ...d, title: d.title ?? "", date: d.date ?? today, time: d.time ?? "—", tags: d.tags ?? [] };
+}
+
+/** A complete new event, ready for addEvent. Default color as in EventDialog. */
+export function newEventFromVoice(f: VoiceFields, today: string): Omit<CalEvent, "id"> {
+  const d = eventDraftFromVoice(f, today);
+  return { ...d, title: d.title ?? "", date: d.date ?? today, color: "bg-primary", tags: d.tags ?? [] };
+}
+
+/** One-line summary for the "criada" toast: "sex 05/12 · 07:00 · repete". */
+export function describeVoiceItem(it: { date: string; time?: string; recurrence?: string }): string {
+  const [, m, d] = it.date.split("-");
+  const parts = [`${d}/${m}`];
+  if (it.time && it.time !== "—") parts.push(it.time);
+  if (it.recurrence) parts.push("repete");
+  return parts.join(" · ");
+}
+
 /** Fields for a NEW event, in the shape EventDialog takes as `initial`. */
 export function eventDraftFromVoice(f: VoiceFields, today: string): Partial<CalEvent> {
   return {

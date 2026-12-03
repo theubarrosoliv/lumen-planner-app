@@ -4,6 +4,9 @@ import {
   applyTaskChanges,
   buildVoiceContext,
   collapseSameSeries,
+  describeVoiceItem,
+  newEventFromVoice,
+  newTaskFromVoice,
   eventDraftFromVoice,
   taskDraftFromVoice,
 } from "@/lib/voiceCommand";
@@ -105,5 +108,24 @@ describe("collapseSameSeries", () => {
   it("leaves different items for the user to pick", () => {
     const tasks = [task({ id: "a", title: "A" }), task({ id: "b", title: "B" })];
     expect(collapseSameSeries(tasks, tasks, today)).toHaveLength(2);
+  });
+});
+
+describe("ready-to-save items from voice", () => {
+  it("fills the same defaults as the forms", () => {
+    expect(newTaskFromVoice({ ...noFields, title: "Ligar pro banco" }, "2026-12-03")).toMatchObject({
+      title: "Ligar pro banco",
+      date: "2026-12-03",
+      time: "—",
+      tags: [],
+    });
+    expect(newEventFromVoice({ ...noFields, title: "Show", time: "20:00" }, "2026-12-03")).toMatchObject({
+      color: "bg-primary",
+      time: "20:00",
+    });
+  });
+  it("summarises date, time and repetition", () => {
+    expect(describeVoiceItem({ date: "2026-12-07", time: "07:00", recurrence: "weekdays" })).toBe("07/12 · 07:00 · repete");
+    expect(describeVoiceItem({ date: "2026-12-07", time: "—" })).toBe("07/12");
   });
 });
