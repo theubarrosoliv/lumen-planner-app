@@ -19,7 +19,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { QUICK_ADD } from "@/lib/quickAdd";
-import { GlobalSearch } from "@/components/GlobalSearch";
 
 /**
  * Mobile-only bottom tab bar, replacing the hamburger drawer as the primary
@@ -95,8 +94,6 @@ export function BottomNav() {
         </li>
 
         <li className="flex-1">
-          {/* Fixed-position, not tied to this li's box — see GlobalSearch.tsx. */}
-          <GlobalSearch />
           <button onClick={() => setMoreOpen(true)} className={tabCls(moreActive)}>
             <MoreHorizontal className="h-[22px] w-[22px] shrink-0" />
             <span className="max-w-full truncate">Mais</span>

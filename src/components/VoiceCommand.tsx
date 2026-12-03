@@ -58,7 +58,7 @@ const label = (it: Task | CalEvent) =>
 const isTask = (it: Task | CalEvent): it is Task => "done" in it;
 
 /**
- * "Comando por voz": a mic button in the app header. Tap to record, tap
+ * "Comando por voz": the floating mic button (bottom-right, all screens). Tap to record, tap
  * again to send; the voice-command Edge Function transcribes and interprets
  * it (create / complete / delete / change a task or event), and this shows
  * the matching confirmation.
@@ -288,17 +288,19 @@ export function VoiceCommand() {
         disabled={phase === "processing"}
         aria-label={phase === "recording" ? "Parar e enviar comando de voz" : "Comando por voz"}
         title={phase === "recording" ? "Toque para enviar" : "Comando por voz"}
+        // Bottom-right floating bubble (the slot GlobalSearch used to hold),
+        // above the mobile tab bar and clear of the home indicator.
         className={cn(
-          "flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:text-primary-glow",
-          phase === "recording" && "border-destructive bg-destructive/15 text-destructive animate-pulse",
+          "fixed bottom-[calc(5.5rem+theme(spacing.safe-bottom))] right-[calc(1.25rem+theme(spacing.safe-right))] z-40 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-primary text-primary-foreground shadow-elegant transition-transform hover:scale-105 active:scale-95 disabled:opacity-80 md:bottom-[calc(1.5rem+theme(spacing.safe-bottom))] md:right-[calc(1.5rem+theme(spacing.safe-right))]",
+          phase === "recording" && "animate-pulse bg-destructive bg-none",
         )}
       >
         {phase === "processing" ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className="h-6 w-6 animate-spin" />
         ) : phase === "recording" ? (
-          <Square className="h-3.5 w-3.5" fill="currentColor" />
+          <Square className="h-5 w-5" fill="currentColor" />
         ) : (
-          <Mic className="h-4 w-4" />
+          <Mic className="h-6 w-6" />
         )}
       </button>
 

@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { BottomNav } from "@/components/BottomNav";
 import { LumenMark } from "@/components/LumenMark";
 import { VoiceCommand } from "@/components/VoiceCommand";
+import { GlobalSearch } from "@/components/GlobalSearch";
 import { LogOut, WifiOff, Settings } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import {
@@ -50,7 +51,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <AppSidebar />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/70 px-4 pt-safe-top backdrop-blur-xl md:px-8">
+          {/* The safe-area inset is ADDED to the 4rem bar (not taken out of it):
+              with a plain h-16 + pt-safe-top, border-box sizing squeezed the
+              content into whatever was left below the iPhone's status bar /
+              notch, so the icons ended up underneath it. */}
+          <header className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-border bg-background/70 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] pt-safe-top backdrop-blur-xl md:px-8">
             {/* The bottom tab bar (+ its "Mais" sheet) replaces the drawer as
                 the mobile navigation entry point, so the trigger only shows
                 where the sidebar rail is actually visible (md+). */}
@@ -73,7 +78,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                 </div>
               )}
 
-              <VoiceCommand />
+              <GlobalSearch />
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -125,6 +130,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Mobile bottom tab bar (hidden on md+ where the sidebar takes over) */}
         <BottomNav />
+
+        {/* Floating mic button. Kept outside the header on purpose: the
+            header's backdrop-blur makes it the containing block for any
+            position:fixed child, which would pin the button to the header. */}
+        <VoiceCommand />
       </div>
     </SidebarProvider>
   );
